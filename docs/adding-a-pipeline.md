@@ -137,13 +137,15 @@ semantics: bad input never raises; it is coerced, clamped, or defaulted), then b
 
 A family = its own payload model + selection context + registry. The machinery is generic:
 see `hordelib/pipeline/families/post_processing.py` for a complete second family in ~90
-lines, and `tests/pipeline/test_registry_generics.py` for a toy family showing a custom
+lines, `hordelib/pipeline/families/video_gen/` for the Wan 2.1 14B Alpha video family, and
+`tests/pipeline/test_registry_generics.py` for a toy family showing a custom
 `Selector` subclass. New output modalities add an `OutputKind` member, a Horde output node
 class registered in `HORDE_OUTPUT_CLASS_TYPES` (`hordelib/pipeline/graph.py`), and flow
 through the execution layer unchanged (collection walks every list-valued ui key of a
-declared output node; see `docs/comfyui-bridge.md`). New nodes are written against
-ComfyUI's typed V3 API, modeled on `hordelib/nodes/node_v3_canary.py`; see
-`docs/modality-readiness.md` for the full recipe.
+declared output node; see `docs/comfyui-bridge.md`). Video graphs load with
+`VIDEO_NODE_REPLACEMENTS` so stock split-file loaders stay in place; see
+`docs/video-pipeline.md`. New nodes are written against ComfyUI's typed V3 API, modeled on
+`hordelib/nodes/node_v3_canary.py`.
 
 The post-processing family's execution order is defined once, by `order_post_processing` in
 `hordelib/pipeline/payload_pp.py`: face fixers, then upscalers, then strip background, each

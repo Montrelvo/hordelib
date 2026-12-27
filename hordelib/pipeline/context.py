@@ -6,6 +6,22 @@ from pydantic import BaseModel, ConfigDict
 from hordelib.pipeline.patches import ResolvedLora
 
 
+class VideoContext(BaseModel):
+    """Resolved facts for a video payload: the workflow and the on-disk model filenames.
+
+    Video selection has no image baseline. The filenames are the Wan 2.1 14B Alpha split
+    files documented in ``docs/video-pipeline.md``.
+    """
+
+    workflow: str = "wan21_14b_alpha"
+    unet_file: str = "wan2.1_t2v_14B_fp8_scaled.safetensors"
+    text_encoder_file: str = "umt5_xxl_fp8_e4m3fn_scaled.safetensors"
+    rgb_vae_file: str = "wan_alpha_2.1_vae_rgb_channel.safetensors"
+    alpha_vae_file: str = "wan_alpha_2.1_vae_alpha_channel.safetensors"
+    alpha_lora_file: str = "wan_alpha_2.1_rgba_lora.safetensors"
+    lightx2v_lora_file: str = "lightx2v_T2V_14B_cfg_step_distill_v2_lora_rank64_bf16.safetensors"
+
+
 class PostProcessingContext(BaseModel):
     """Resolved facts for a post-processing payload: where the model lives on disk.
 

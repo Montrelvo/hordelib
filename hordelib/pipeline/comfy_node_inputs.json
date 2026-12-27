@@ -99,6 +99,15 @@
     ],
     "optional": []
   },
+  "EmptyHunyuanLatentVideo": {
+    "required": [
+      "width",
+      "height",
+      "length",
+      "batch_size"
+    ],
+    "optional": []
+  },
   "EmptyLatentImage": {
     "required": [
       "width",
@@ -208,6 +217,16 @@
     ],
     "optional": []
   },
+  "HordeVideoOutput": {
+    "required": [
+      "images",
+      "fps"
+    ],
+    "optional": [
+      "lossless",
+      "quality"
+    ]
+  },
   "ImageBlend": {
     "required": [
       "image1",
@@ -251,6 +270,19 @@
     "required": [
       "image",
       "channel"
+    ],
+    "optional": []
+  },
+  "InvertMask": {
+    "required": [
+      "mask"
+    ],
+    "optional": []
+  },
+  "JoinImageWithAlpha": {
+    "required": [
+      "image",
+      "alpha"
     ],
     "optional": []
   },
@@ -332,6 +364,14 @@
     ],
     "optional": []
   },
+  "LoraLoaderModelOnly": {
+    "required": [
+      "model",
+      "lora_name",
+      "strength_model"
+    ],
+    "optional": []
+  },
   "MaskComposite": {
     "required": [
       "destination",
@@ -364,6 +404,13 @@
       "base_shift",
       "width",
       "height"
+    ],
+    "optional": []
+  },
+  "ModelSamplingSD3": {
+    "required": [
+      "model",
+      "shift"
     ],
     "optional": []
   },
@@ -442,6 +489,13 @@
       "image",
       "vae",
       "compression"
+    ],
+    "optional": []
+  },
+  "UNETLoader": {
+    "required": [
+      "unet_name",
+      "weight_dtype"
     ],
     "optional": []
   },

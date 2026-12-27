@@ -34,6 +34,7 @@ _EXTRA_SNAPSHOT_CLASSES = (
     "HordeConditioningInput",
     "HordeLatentOutput",
     "HordeLatentInput",
+    "LoraLoaderModelOnly",
 )
 """Classes absent from the packaged graph files but inserted at runtime: ``HordeLoraLoader`` by the
 LoRA patch step, ``ModelSamplingAuraFlow`` and ``ModelSamplingFlux`` by the flow-shift patch step,
@@ -79,12 +80,34 @@ def load_node_input_schemas() -> dict[str, NodeInputSchema]:
 def _packaged_graph_class_types() -> set[str]:
     """All post-replacement node class_types used by the packaged pipeline graphs."""
     from hordelib.pipeline.definition import PACKAGED_PIPELINES_DIR
-    from hordelib.pipeline.graph import ComfyGraph
+    from hordelib.pipeline.graph import ComfyGraph, replacements_for_pipeline_file
 
     class_types: set[str] = set(_EXTRA_SNAPSHOT_CLASSES)
     for graph_file in sorted(PACKAGED_PIPELINES_DIR.glob("pipeline_*.json")):
-        class_types |= ComfyGraph.from_file(graph_file).class_types()
+        class_types |= ComfyGraph.from_file(
+            graph_file,
+            replacements=replacements_for_pipeline_file(graph_file),
+        ).class_types()
     return class_types
+
+
+def _declared_input_types(node_class: type, class_type: str) -> dict[str, dict[str, object]]:
+    """Return a V1-style INPUT_TYPES mapping for classic or V3 node classes."""
+    input_types = getattr(node_class, "INPUT_TYPES", None)
+    if input_types is not None:
+        try:
+            return input_types()
+        except Exception as input_types_error:
+            raise RuntimeError(f"INPUT_TYPES() failed for node class {class_type!r}") from input_types_error
+
+    get_input_types = getattr(node_class, "GET_INPUT_TYPES", None) or getattr(node_class, "get_input_types", None)
+    if get_input_types is not None:
+        try:
+            return get_input_types()
+        except Exception as input_types_error:
+            raise RuntimeError(f"V3 input schema failed for node class {class_type!r}") from input_types_error
+
+    raise RuntimeError(f"Node class {class_type!r} declares no INPUT_TYPES()")
 
 
 def collect_node_input_schemas() -> dict[str, NodeInputSchema]:
@@ -103,13 +126,7 @@ def collect_node_input_schemas() -> dict[str, NodeInputSchema]:
     schemas: dict[str, NodeInputSchema] = {}
     for class_type in sorted(_packaged_graph_class_types()):
         node_class = get_node_class(class_type)
-        input_types = getattr(node_class, "INPUT_TYPES", None)
-        if input_types is None:
-            raise RuntimeError(f"Node class {class_type!r} declares no INPUT_TYPES()")
-        try:
-            declared = input_types()
-        except Exception as input_types_error:
-            raise RuntimeError(f"INPUT_TYPES() failed for node class {class_type!r}") from input_types_error
+        declared = _declared_input_types(node_class, class_type)
         schemas[class_type] = NodeInputSchema(
             class_type=class_type,
             required=tuple(declared.get("required", {})),

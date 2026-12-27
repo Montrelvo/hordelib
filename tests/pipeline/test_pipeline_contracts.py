@@ -8,17 +8,20 @@ audits clean, and it materializes with a canonical payload under strict binding 
 import PIL.Image
 import pytest
 
-from hordelib.pipeline.context import ModelContext, PostProcessingContext
+from hordelib.pipeline.context import ModelContext, PostProcessingContext, VideoContext
 from hordelib.pipeline.definition import PipelineDefinition
 from hordelib.pipeline.families.image_gen import IMAGE_PIPELINES
 from hordelib.pipeline.families.post_processing import POST_PROCESSING_REGISTRY
+from hordelib.pipeline.families.video_gen import VIDEO_PIPELINES
 from hordelib.pipeline.payload import ImageGenPayload
 from hordelib.pipeline.payload_pp import FacefixPayload, UpscalePayload
+from hordelib.pipeline.payload_video import VideoGenPayload
 from hordelib.pipeline.registry import audit_definition
 
 ALL_DEFINITIONS: list[tuple[PipelineDefinition, tuple[type, ...]]] = [
     *((definition, (ImageGenPayload,)) for definition in IMAGE_PIPELINES),
     *((definition, (UpscalePayload, FacefixPayload)) for definition in POST_PROCESSING_REGISTRY.all_definitions()),
+    *((definition, (VideoGenPayload,)) for definition in VIDEO_PIPELINES),
 ]
 
 
@@ -68,6 +71,16 @@ def test_image_definition_materializes_strictly(definition: PipelineDefinition) 
     )
 
     graph = definition.materialize(payload, context)
+
+    for output in definition.outputs:
+        assert graph.has_node(output.node)
+
+
+@pytest.mark.parametrize("definition", VIDEO_PIPELINES, ids=[d.name for d in VIDEO_PIPELINES])
+def test_video_definition_materializes_strictly(definition: PipelineDefinition) -> None:
+    """A canonical video payload materializes without any binding missing its node."""
+    payload = VideoGenPayload.from_horde_dict({"seed": 1, "prompt": "contract test"})
+    graph = definition.materialize(payload, VideoContext())
 
     for output in definition.outputs:
         assert graph.has_node(output.node)

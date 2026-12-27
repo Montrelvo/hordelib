@@ -52,7 +52,8 @@ class OutputKind(StrEnum):
     """The modality of a pipeline output."""
 
     IMAGE = auto()
-    # Future modalities (VIDEO, AUDIO, TEXT) are added here; collection is keyed by the
+    VIDEO = auto()
+    # Future modalities (AUDIO, TEXT) are added here; collection is keyed by the
     # declared output node, so new kinds need no changes to the collection path.
     CONDITIONING = auto()
     LATENT = auto()

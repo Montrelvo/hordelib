@@ -35,6 +35,18 @@ from hordelib.execution.sigma_schedules import (
     set_run_schedule,
 )
 
+_ENTRY_TYPE_MIME_TYPES: dict[str, str] = {
+    "PNG": "image/png",
+    "WEBP": "image/webp",
+}
+
+
+def _mime_type_for_entry(entry_type: object) -> str:
+    """Map a ui-entry ``type`` value to the artifact mime type."""
+    if not isinstance(entry_type, str):
+        return "application/octet-stream"
+    return _ENTRY_TYPE_MIME_TYPES.get(entry_type.upper(), "application/octet-stream")
+
 
 class InProcessComfyBackend:
     """Runs pipelines on the ComfyUI embedded in this process.
@@ -241,7 +253,7 @@ class InProcessComfyBackend:
             if data is None:
                 logger.warning("Pipeline result entry without imagedata; skipping: keys={}", list(result))
                 continue
-            mime_type = "image/png" if result.get("type", "PNG").upper() == "PNG" else "application/octet-stream"
+            mime_type = _mime_type_for_entry(result.get("type", "PNG"))
             artifacts.append(
                 OutputArtifact(
                     data=data,
