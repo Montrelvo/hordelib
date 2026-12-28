@@ -1,0 +1,224 @@
+{
+  "3": {
+    "inputs": {
+      "seed": 0,
+      "steps": 20,
+      "cfg": 6,
+      "sampler_name": "uni_pc",
+      "scheduler": "simple",
+      "denoise": 1,
+      "model": [
+        "48",
+        0
+      ],
+      "positive": [
+        "6",
+        0
+      ],
+      "negative": [
+        "7",
+        0
+      ],
+      "latent_image": [
+        "40",
+        0
+      ]
+    },
+    "class_type": "KSampler",
+    "_meta": {
+      "title": "sampler"
+    }
+  },
+  "6": {
+    "inputs": {
+      "clip": [
+        "38",
+        0
+      ],
+      "text": "A quiet meadow at sunrise, soft wind moving through the grass, cinematic lighting."
+    },
+    "class_type": "CLIPTextEncode",
+    "_meta": {
+      "title": "prompt"
+    }
+  },
+  "7": {
+    "inputs": {
+      "clip": [
+        "38",
+        0
+      ],
+      "text": "static, blurry, low quality, worst quality, jpeg artifacts, deformed, watermark, text"
+    },
+    "class_type": "CLIPTextEncode",
+    "_meta": {
+      "title": "negative_prompt"
+    }
+  },
+  "8": {
+    "inputs": {
+      "samples": [
+        "3",
+        0
+      ],
+      "vae": [
+        "39",
+        0
+      ]
+    },
+    "class_type": "VAEDecode",
+    "_meta": {
+      "title": "vae_decode_rgb"
+    }
+  },
+  "37": {
+    "inputs": {
+      "unet_name": "wan2.1_t2v_14B_fp8_scaled.safetensors",
+      "weight_dtype": "default"
+    },
+    "class_type": "UNETLoader",
+    "_meta": {
+      "title": "model_loader"
+    }
+  },
+  "38": {
+    "inputs": {
+      "clip_name": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+      "type": "wan",
+      "device": "default"
+    },
+    "class_type": "CLIPLoader",
+    "_meta": {
+      "title": "clip_loader"
+    }
+  },
+  "39": {
+    "inputs": {
+      "vae_name": "wan_alpha_2.1_vae_rgb_channel.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "vae_rgb"
+    }
+  },
+  "40": {
+    "inputs": {
+      "width": 832,
+      "height": 480,
+      "length": 33,
+      "batch_size": 1
+    },
+    "class_type": "EmptyHunyuanLatentVideo",
+    "_meta": {
+      "title": "empty_latent"
+    }
+  },
+  "48": {
+    "inputs": {
+      "model": [
+        "65",
+        0
+      ],
+      "shift": 5
+    },
+    "class_type": "ModelSamplingSD3",
+    "_meta": {
+      "title": "model_sampling"
+    }
+  },
+  "51": {
+    "inputs": {
+      "vae_name": "wan_alpha_2.1_vae_alpha_channel.safetensors"
+    },
+    "class_type": "VAELoader",
+    "_meta": {
+      "title": "vae_alpha"
+    }
+  },
+  "52": {
+    "inputs": {
+      "samples": [
+        "3",
+        0
+      ],
+      "vae": [
+        "51",
+        0
+      ]
+    },
+    "class_type": "VAEDecode",
+    "_meta": {
+      "title": "vae_decode_alpha"
+    }
+  },
+  "65": {
+    "inputs": {
+      "model": [
+        "37",
+        0
+      ],
+      "lora_name": "wan_alpha_2.1_rgba_lora.safetensors",
+      "strength_model": 1
+    },
+    "class_type": "LoraLoaderModelOnly",
+    "_meta": {
+      "title": "alpha_lora"
+    }
+  },
+  "80": {
+    "inputs": {
+      "images": [
+        "86",
+        0
+      ],
+      "fps": 16,
+      "lossless": true,
+      "quality": 80
+    },
+    "class_type": "SaveAnimatedWEBP",
+    "_meta": {
+      "title": "output_video"
+    }
+  },
+  "82": {
+    "inputs": {
+      "image": [
+        "52",
+        0
+      ],
+      "channel": "red"
+    },
+    "class_type": "ImageToMask",
+    "_meta": {
+      "title": "alpha_to_mask"
+    }
+  },
+  "84": {
+    "inputs": {
+      "mask": [
+        "82",
+        0
+      ]
+    },
+    "class_type": "InvertMask",
+    "_meta": {
+      "title": "invert_mask"
+    }
+  },
+  "86": {
+    "inputs": {
+      "image": [
+        "8",
+        0
+      ],
+      "alpha": [
+        "84",
+        0
+      ]
+    },
+    "class_type": "JoinImageWithAlpha",
+    "_meta": {
+      "title": "join_alpha"
+    }
+  }
+}

@@ -19,6 +19,7 @@ __all__ = [
     "AUTO_PIPELINE",
     "AutoPipeline",
     "ImagePipeline",
+    "VideoPipeline",
 ]
 
 
@@ -40,6 +41,12 @@ class ImagePipeline(StrEnum):
     STABLE_DIFFUSION_PAINT = "stable_diffusion_paint"
     STABLE_DIFFUSION_HIRES_FIX = "stable_diffusion_hires_fix"
     STABLE_DIFFUSION = "stable_diffusion"
+
+
+class VideoPipeline(StrEnum):
+    """The registered video pipelines, by registry name."""
+
+    WAN21_14B_ALPHA = "wan21_14b_alpha"
 
 
 class AutoPipeline(Enum):

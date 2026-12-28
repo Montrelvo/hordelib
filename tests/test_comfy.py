@@ -3,7 +3,7 @@ import glob
 from pathlib import Path
 
 from hordelib.horde import HordeLib
-from hordelib.pipeline.graph import ComfyGraph
+from hordelib.pipeline.graph import ComfyGraph, replacements_for_pipeline_file
 
 
 class TestComfyInterfaceCompatibility:
@@ -17,7 +17,8 @@ class TestComfyInterfaceCompatibility:
             assert expected in names
 
         for file in pipeline_files:
-            graph = ComfyGraph.from_file(Path(file))
+            path = Path(file)
+            graph = ComfyGraph.from_file(path, replacements=replacements_for_pipeline_file(path))
             assert graph.node_titles(), file
             # Title renaming: API exports key nodes by numeric id; loading keys them by title
             assert not all(title.isdigit() for title in graph.node_titles()), file
@@ -36,6 +37,7 @@ class TestComfyInterfaceCompatibility:
         assert "HordeCheckpointLoader" in execution.nodes.NODE_CLASS_MAPPINGS
         assert "HordeImageOutput" in execution.nodes.NODE_CLASS_MAPPINGS
         assert "HordeImageLoader" in execution.nodes.NODE_CLASS_MAPPINGS
+        assert "HordeVideoOutput" in execution.nodes.NODE_CLASS_MAPPINGS
 
     def test_parameter_injection(self, init_horde):
         graph = ComfyGraph(

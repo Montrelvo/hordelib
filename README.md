@@ -143,7 +143,7 @@ The v3 refactor replaced the legacy dict-heavy pipeline machinery with a typed, 
 | **Model managers** | `hordelib/model_manager/` | Per-category model records (pydantic), download/validate/lookup, LoRA/TI adhoc cache. |
 | **Pipeline JSON** | `hordelib/pipelines/` | Backend-format pipeline files executed at runtime. |
 | **Pipeline designs** | `hordelib/pipeline_designs/` | ComfyUI-app-editable source workflows (convert to `pipelines/`). |
-| **Custom nodes** | `hordelib/nodes/` | First-party Horde nodes (`HordeCheckpointLoader`, `HordeImageOutput`) and vendored compat nodes. External nodes (controlnet aux, QR) are git-pinned in the manifest. |
+| **Custom nodes** | `hordelib/nodes/` | First-party Horde nodes (`HordeCheckpointLoader`, `HordeImageOutput`, `HordeVideoOutput`) and vendored compat nodes. External nodes (controlnet aux, QR) are git-pinned in the manifest. |
 
 ### Pipeline flow
 
@@ -180,8 +180,15 @@ dict payload --> normalize (horde_compat) --> ImageGenPayload
     embeds/
     esrgan/
     gfpgan/
+    lora/
     safety_checker/
+    text_encoders/
+    vae/
 ```
+
+Wan 2.1 14B Alpha video models and their Horde vs ComfyUI/RunPod directories are listed in
+[docs/video-pipeline.md](docs/video-pipeline.md).
+
 
 Models are managed through `SharedModelManager` (download, validate, list available). See `examples/download_all_sd_models.py` for bulk downloading.
 
@@ -302,7 +309,8 @@ git push origin vX.Y.Z
 |---|---|
 | [docs/public_api.md](docs/public_api.md) | Declared consumer surface and key patterns |
 | [docs/adding-a-baseline.md](docs/adding-a-baseline.md) | Checklist for supporting a new model architecture |
-| [docs/modality-readiness.md](docs/modality-readiness.md) | Audit of audio/video modality seams |
+| [docs/adding-a-pipeline.md](docs/adding-a-pipeline.md) | How to add a ComfyUI pipeline to the typed registry |
+| [docs/video-pipeline.md](docs/video-pipeline.md) | Wan 2.1 14B Alpha video pipeline, model files, and `ResultingVideoReturn` |
 | [docs/download-controls.md](docs/download-controls.md) | Ad-hoc LoRA/TI download connection setting and timing fields |
 | [docs/plans/major-overhaul-1.md](docs/plans/major-overhaul-1.md) | v3 phased refactor plan and status |
 | [AGENTS.md](AGENTS.md) | Comprehensive codebase map, conventions, and sensitive areas |

@@ -65,6 +65,7 @@ from hordelib.horde import (
     ProgressReport,
     ProgressState,
     ResultingImageReturn,
+    ResultingVideoReturn,
     SampleStageResult,
 )
 from hordelib.metrics import (
@@ -84,6 +85,7 @@ from hordelib.pipeline.identifiers import (
     AUTO_PIPELINE,
     AutoPipeline,
     ImagePipeline,
+    VideoPipeline,
 )
 from hordelib.pipeline.payload import ImageGenPayload
 from hordelib.pipeline.payload_pp import (
@@ -95,6 +97,7 @@ from hordelib.pipeline.payload_pp import (
     classify_post_processor,
     order_post_processing,
 )
+from hordelib.pipeline.payload_video import VideoGenPayload
 from hordelib.preload import controlnet_annotators_present
 from hordelib.utils.ioredirect import ComfyUIProgress, ComfyUIProgressUnit
 from hordelib.utils.logger import HordeLog
@@ -160,6 +163,8 @@ __all__ = [
     "HordeLog",
     "ImageGenPayload",
     "ImagePipeline",
+    "VideoGenPayload",
+    "VideoPipeline",
     "JobPhaseMetrics",
     "JobVramFootprint",
     "MetricsCollector",
@@ -172,6 +177,7 @@ __all__ = [
     "ProgressReport",
     "ProgressState",
     "ResultingImageReturn",
+    "ResultingVideoReturn",
     "SampleStageResult",
     "SamplerTruncation",
     "SamplingLease",

@@ -30,12 +30,36 @@ HORDE_NODE_REPLACEMENTS = {
 }
 """ComfyUI standard node types replaced by Horde-specific implementations at load time."""
 
+VIDEO_NODE_REPLACEMENTS = {
+    "SaveAnimatedWEBP": "HordeVideoOutput",
+}
+"""Video-graph replacements.
+
+Video pipelines keep stock ``UNETLoader`` / ``CLIPLoader`` / ``VAELoader`` nodes so the Wan
+split files can be resolved from ComfyUI's model folders. Only the save node is swapped for
+the Horde in-memory animated-WebP output.
+"""
+
 HORDE_OUTPUT_CLASS_TYPES: Mapping[OutputKind, frozenset[str]] = {
     OutputKind.IMAGE: frozenset({"HordeImageOutput"}),
+    OutputKind.VIDEO: frozenset({"HordeVideoOutput"}),
     OutputKind.CONDITIONING: frozenset({"HordeConditioningOutput"}),
     OutputKind.LATENT: frozenset({"HordeLatentOutput"}),
 }
 """The (post-replacement) node class types results of each kind are collected from."""
+
+
+def replacements_for_pipeline_file(path: Path) -> Mapping[str, str]:
+    """Return the node-replacement table a packaged pipeline graph should load with.
+
+    Video graphs are identified by a ``SaveAnimatedWEBP`` or ``HordeVideoOutput`` node so
+    schema collection and load-time audits keep the stock Wan loaders.
+    """
+    raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    class_types = {node.get("class_type") for node in raw.values() if isinstance(node, dict)}
+    if "SaveAnimatedWEBP" in class_types or "HordeVideoOutput" in class_types:
+        return VIDEO_NODE_REPLACEMENTS
+    return HORDE_NODE_REPLACEMENTS
 
 
 class NodeRef(NamedTuple):
@@ -52,10 +76,17 @@ class ComfyGraph:
         self._graph = graph
 
     @classmethod
-    def from_file(cls, path: Path) -> Self:
-        """Load a pipeline JSON file, applying Horde node replacements and title renaming."""
+    def from_file(cls, path: Path, *, replacements: Mapping[str, str] | None = None) -> Self:
+        """Load a pipeline JSON file, applying Horde node replacements and title renaming.
+
+        Args:
+            path: The packaged graph JSON.
+            replacements: Node class replacements to apply. Defaults to
+                :data:`HORDE_NODE_REPLACEMENTS` (the image-pipeline table). Video graphs pass
+                :data:`VIDEO_NODE_REPLACEMENTS` so stock split-file loaders stay in place.
+        """
         raw = json.loads(Path(path).read_text(encoding="utf-8"))
-        raw = fix_pipeline_types(raw, HORDE_NODE_REPLACEMENTS)
+        raw = fix_pipeline_types(raw, dict(replacements) if replacements is not None else HORDE_NODE_REPLACEMENTS)
         return cls(fix_node_names(raw))
 
     def copy(self) -> "ComfyGraph":

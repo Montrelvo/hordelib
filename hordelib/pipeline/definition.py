@@ -16,7 +16,7 @@ post-processing, future modalities) declares its own pydantic payload type, and 
 features, and patch steps are typed against it.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from enum import IntEnum
 from pathlib import Path
@@ -300,13 +300,20 @@ class PipelineDefinition[PayloadT: BaseModel, ContextT]:
     pinned by the snapshot corpus because pruning them changes prompt hashes). Never add
     entries for new pipelines; bind only real inputs instead.
     """
+    node_replacements: Mapping[str, str] | None = None
+    """Optional load-time node class replacements.
+
+    ``None`` uses the image-pipeline table (:data:`~hordelib.pipeline.graph.HORDE_NODE_REPLACEMENTS`).
+    Video pipelines pass :data:`~hordelib.pipeline.graph.VIDEO_NODE_REPLACEMENTS`.
+    """
 
     def load_graph(self) -> ComfyGraph:
         """Load (and cache) the definition's graph; returns a fresh copy each call."""
-        cached = _GRAPH_CACHE.get(self.graph_file)
+        cache_key = (self.graph_file, _replacement_cache_key(self.node_replacements))
+        cached = _GRAPH_CACHE.get(cache_key)
         if cached is None:
-            cached = ComfyGraph.from_file(self.graph_file)
-            _GRAPH_CACHE[self.graph_file] = cached
+            cached = ComfyGraph.from_file(self.graph_file, replacements=self.node_replacements)
+            _GRAPH_CACHE[cache_key] = cached
         return cached.copy()
 
     def materialize(self, payload: PayloadT, context: ContextT) -> ComfyGraph:
@@ -326,4 +333,11 @@ class PipelineDefinition[PayloadT: BaseModel, ContextT]:
         return graph
 
 
-_GRAPH_CACHE: dict[Path, ComfyGraph] = {}
+def _replacement_cache_key(replacements: Mapping[str, str] | None) -> tuple[tuple[str, str], ...] | None:
+    """Return a hashable cache key for a replacement table."""
+    if replacements is None:
+        return None
+    return tuple(sorted(replacements.items()))
+
+
+_GRAPH_CACHE: dict[tuple[Path, tuple[tuple[str, str], ...] | None], ComfyGraph] = {}

@@ -24,7 +24,13 @@ from hordelib.execution.adaptive_sampler_bound import (
 )
 from hordelib.execution.in_process import InProcessComfyBackend
 from hordelib.execution.interface import RETAINED_WEIGHTS_EVICTED_METADATA_KEY, OutputSpec
-from hordelib.execution.results import encode_image_png
+from hordelib.execution.results import (
+    ANIMATED_WEBP_MIME_TYPE,
+    ANIMATED_WEBP_OUTPUT_FORMAT,
+    encode_image_png,
+    inspect_animated_webp,
+    sample_video_keyframes,
+)
 from hordelib.execution.sigma_schedules import SigmaScheduleRequest
 from hordelib.execution.stage_graph import (
     cut_decode_stage,
@@ -35,11 +41,12 @@ from hordelib.execution.stage_graph import (
 from hordelib.feature_impact import FEATURE_KIND
 from hordelib.feature_requirements import ensure_feature_available
 from hordelib.pipeline import constants as pipeline_constants
-from hordelib.pipeline.context import ModelContext, PostProcessingContext
+from hordelib.pipeline.context import ModelContext, PostProcessingContext, VideoContext
 from hordelib.pipeline.definition import PipelineDefinition
 from hordelib.pipeline.families.post_processing import POST_PROCESSING_REGISTRY, compose_post_processing_chain
+from hordelib.pipeline.families.video_gen import DEFAULT_VIDEO_REGISTRY
 from hordelib.pipeline.graph import ComfyGraph
-from hordelib.pipeline.identifiers import AUTO_PIPELINE, AutoPipeline, ImagePipeline
+from hordelib.pipeline.identifiers import AUTO_PIPELINE, AutoPipeline, ImagePipeline, VideoPipeline
 from hordelib.pipeline.payload import ImageGenPayload
 from hordelib.pipeline.payload_pp import (
     FacefixPayload,
@@ -52,6 +59,7 @@ from hordelib.pipeline.payload_pp import (
     order_post_processing,
     post_processing_payload_from_horde_dict,
 )
+from hordelib.pipeline.payload_video import VideoGenPayload
 from hordelib.pipeline.resolution import resolve_post_processing_model
 from hordelib.utils.image_utils import ImageUtils
 from hordelib.utils.ioredirect import ComfyUIProgress
@@ -148,6 +156,72 @@ class ResultingImageReturn:
         self.faults = faults
         self.sampler_truncation = sampler_truncation
         self.retained_weights_evicted = retained_weights_evicted
+
+
+class ResultingVideoReturn:
+    """A non-PIL video result carrying the untouched animated WebP bytes.
+
+    ``raw_bytes`` is the encoded animation the worker should upload. ``keyframes`` holds
+    sampled PIL frames (first, middle, last) so ``horde-safety`` can inspect the clip
+    without decoding it as a single still.
+    """
+
+    raw_bytes: bytes
+    mime_type: str
+    output_format: str
+    frame_count: int
+    fps: float
+    keyframes: list[Image.Image]
+    faults: list[GenMetadataEntry]
+
+    def __init__(
+        self,
+        raw_bytes: bytes,
+        *,
+        mime_type: str = ANIMATED_WEBP_MIME_TYPE,
+        output_format: str = ANIMATED_WEBP_OUTPUT_FORMAT,
+        frame_count: int,
+        fps: float,
+        keyframes: list[Image.Image] | None = None,
+        faults: list[GenMetadataEntry] | None = None,
+    ):
+        if not isinstance(raw_bytes, (bytes, bytearray)):
+            raise TypeError("raw_bytes must be bytes")
+        if faults is None:
+            faults = []
+        for fault in faults:
+            if not isinstance(fault, GenMetadataEntry):
+                raise TypeError("faults must be a list of GenMetadataEntry")
+        if keyframes is None:
+            keyframes = sample_video_keyframes(bytes(raw_bytes))
+        for keyframe in keyframes:
+            if not isinstance(keyframe, Image.Image):
+                raise TypeError("keyframes must be a list of PIL.Image.Image")
+
+        self.raw_bytes = bytes(raw_bytes)
+        self.mime_type = mime_type
+        self.output_format = output_format
+        self.frame_count = frame_count
+        self.fps = fps
+        self.keyframes = keyframes
+        self.faults = faults
+
+    @classmethod
+    def from_encoded_webp(
+        cls,
+        raw_bytes: bytes,
+        *,
+        fps: float,
+        faults: list[GenMetadataEntry] | None = None,
+    ) -> ResultingVideoReturn:
+        """Build a result from encoded animated WebP bytes, sampling keyframes from the blob."""
+        frame_count, _detected_fps = inspect_animated_webp(raw_bytes)
+        return cls(
+            raw_bytes,
+            frame_count=frame_count,
+            fps=fps,
+            faults=faults,
+        )
 
 
 # Module-level metrics for inference performance tracking
@@ -1152,6 +1226,77 @@ class HordeLib:
                 rescale_height=payload.get("height"),
             ),
         )
+
+    @logfire.instrument("horde.basic_inference_video", extract_args=False)
+    def basic_inference_video(
+        self,
+        payload: dict | VideoGenPayload,
+        *,
+        pipeline: VideoPipeline | AutoPipeline = AUTO_PIPELINE,
+        progress_callback: Callable[[ProgressReport], None] | None = None,
+        defer_vram_unload: bool = False,
+        device_free_truth_mb: float | None = None,
+    ) -> ResultingVideoReturn:
+        """Run a video generation job and return the raw animated WebP bytes.
+
+        The image inference methods stay unchanged. Video jobs select from the video
+        pipeline registry, execute the Wan graph, and wrap the ``HordeVideoOutput``
+        artifact as :class:`ResultingVideoReturn` so the animation is never collapsed
+        to a single PIL frame.
+        """
+        typed = payload if isinstance(payload, VideoGenPayload) else VideoGenPayload.from_horde_dict(payload)
+        context = VideoContext(workflow=typed.workflow)
+
+        if isinstance(pipeline, VideoPipeline):
+            definition = DEFAULT_VIDEO_REGISTRY.get(pipeline.value)
+            if definition is None:
+                raise RuntimeError(f"Unknown video pipeline {pipeline.value!r}")
+        else:
+            definition = DEFAULT_VIDEO_REGISTRY.select(typed, context)
+            if definition is None:
+                raise RuntimeError("No video pipeline matches the requested payload")
+
+        graph = definition.materialize(typed, context)
+        logger.info(
+            "Starting video inference",
+            pipeline=definition.name,
+            resolution=f"{typed.width}x{typed.height}",
+            frames=typed.frames,
+            fps=typed.fps,
+            steps=typed.steps,
+        )
+
+        self._emit_progress(
+            progress_callback,
+            ProgressReport(
+                hordelib_progress_state=ProgressState.started,
+                hordelib_message="Initiating video inference...",
+                progress=0,
+            ),
+        )
+
+        artifacts = self.backend.run_pipeline(
+            graph.to_api_dict(),
+            outputs=definition.outputs,
+            progress_callback=self._make_comfyui_progress_adapter(progress_callback),
+            defer_vram_unload=defer_vram_unload,
+            device_free_truth_mb=device_free_truth_mb,
+        )
+        if len(artifacts) != 1:
+            raise RuntimeError(f"Expected a single video artifact but got {len(artifacts)}")
+
+        raw_bytes = artifacts[0].data.getvalue()
+        result = ResultingVideoReturn.from_encoded_webp(raw_bytes, fps=typed.fps)
+
+        self._emit_progress(
+            progress_callback,
+            ProgressReport(
+                hordelib_progress_state=ProgressState.finished,
+                hordelib_message="Video inference complete.",
+                progress=100,
+            ),
+        )
+        return result
 
     def image_facefix(self, payload: dict) -> ResultingImageReturn:
         """Fix faces in an image (legacy dict surface; prefer :meth:`post_process`).

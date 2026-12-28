@@ -60,6 +60,93 @@ def encode_image_png(image: Image.Image, pnginfo: PngInfo | None = None) -> io.B
     return byte_stream
 
 
+ANIMATED_WEBP_TYPE: typing.Final[str] = "WEBP"
+"""The :data:`UI_ENTRY_TYPE_KEY` value of an animated WebP video entry."""
+
+ANIMATED_WEBP_MIME_TYPE: typing.Final[str] = "image/webp"
+"""The mime type of hordelib's v1 video output."""
+
+ANIMATED_WEBP_OUTPUT_FORMAT: typing.Final[str] = "animated_webp"
+"""The ``output_format`` label carried on :class:`ResultingVideoReturn`."""
+
+
+def encode_animated_webp(
+    frames: typing.Sequence[Image.Image],
+    *,
+    fps: float,
+    lossless: bool = True,
+    quality: int = 80,
+) -> io.BytesIO:
+    """Encode a frame sequence as animated WebP, rewound to the start.
+
+    Args:
+        frames: RGB or RGBA frames in playback order. At least one frame is required.
+        fps: Playback rate; converted to per-frame duration in milliseconds.
+        lossless: When True, encode lossless WebP (the Wan alpha workflow default).
+        quality: Lossy quality 0-100, used when ``lossless`` is False.
+
+    Returns:
+        io.BytesIO: The encoded animation.
+
+    Raises:
+        ValueError: If ``frames`` is empty or ``fps`` is not positive.
+    """
+    if not frames:
+        raise ValueError("Animated WebP encoding needs at least one frame")
+    if fps <= 0:
+        raise ValueError(f"fps must be positive, got {fps}")
+
+    duration_ms = max(1, round(1000.0 / fps))
+    prepared = [frame.convert("RGBA") for frame in frames]
+    byte_stream = io.BytesIO()
+    save_kwargs: dict[str, typing.Any] = {
+        "format": "WEBP",
+        "save_all": True,
+        "append_images": prepared[1:],
+        "duration": duration_ms,
+        "loop": 0,
+        "lossless": lossless,
+    }
+    if not lossless:
+        save_kwargs["quality"] = quality
+    prepared[0].save(byte_stream, **save_kwargs)
+    byte_stream.seek(0)
+    return byte_stream
+
+
+def inspect_animated_webp(raw_bytes: bytes) -> tuple[int, float | None]:
+    """Return ``(frame_count, fps)`` for an animated WebP blob.
+
+    ``fps`` is derived from the first frame's duration when the container records one;
+    otherwise it is ``None`` and the caller should keep the requested payload fps.
+    """
+    with Image.open(io.BytesIO(raw_bytes)) as image:
+        frame_count = int(getattr(image, "n_frames", 1) or 1)
+        image.seek(0)
+        image.load()
+        duration = image.info.get("duration")
+        fps: float | None = None
+        if isinstance(duration, (int, float)) and duration > 0:
+            fps = 1000.0 / float(duration)
+        return frame_count, fps
+
+
+def sample_video_keyframes(raw_bytes: bytes) -> list[Image.Image]:
+    """Decode first, middle, and last frames of an animated WebP as independent PIL images.
+
+    Duplicate indices collapse (a one-frame clip yields a single keyframe). Frames are copied
+    so the caller can use them after the decoder is closed.
+    """
+    keyframes: list[Image.Image] = []
+    with Image.open(io.BytesIO(raw_bytes)) as image:
+        frame_count = int(getattr(image, "n_frames", 1) or 1)
+        indices = sorted({0, frame_count // 2, frame_count - 1})
+        for index in indices:
+            image.seek(index)
+            keyframes.append(image.convert("RGBA").copy())
+    return keyframes
+
+
 def is_unencoded_image_entry(entry: dict[str, typing.Any]) -> bool:
     """Whether a ui entry carries an unencoded PIL image rather than encoded bytes."""
     return entry.get(UI_ENTRY_TYPE_KEY) == UNENCODED_IMAGE_TYPE and isinstance(
